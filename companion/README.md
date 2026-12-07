@@ -67,3 +67,14 @@ Host tests cover validation, ownership, literal copies, missing sources, symlink
 read-only queries and provider delegation. Kernel acceptance, native navigation/root
 approval/accessibility and a fresh reboot must be checked separately. Successful
 module checks are not a guarantee that any banking app accepts a device.
+
+## Device validation of this proposal
+
+The backend has been migrated onto Android 16 zeus: saved rules matched the three
+registered ReSuSFS-owned views, the native late-stage apply path succeeded, and LKM
+context hooks remained armed. With the branded preview installed and the old prototype
+removed, K PLUS reached its home activity and Paotang reached its normal PIN activity.
+The branded APK reported a successful warm launch. This is not a newly completed
+bank login or a reboot test; native root-control interaction and accessibility remain
+unverified. The phone-specific kernel compatibility coordinator was preserved and is
+not shipped by this proposal.
