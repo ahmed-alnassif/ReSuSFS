@@ -3,6 +3,7 @@
 The app label is ReSuSFS. This is a contributor development build, not an
 upstream-approved release. Package identity remains unchanged for updates.
 This checklist describes the full target, not the capabilities of the preview.
+The companion-only proposal is [draft PR #41](https://github.com/ahmed-alnassif/ReSuSFS/pull/41).
 
 Reference: WebUI `page/{home,susfs,userhub,more}` and `utils` in ReSuSFS.
 “Implemented” requires source; “verified” requires recorded execution of the
@@ -300,3 +301,24 @@ real kernel settings. Fixtures and the test APK were removed afterward.
 
 The installed APK matched the version-8 build, and all ten protected provider,
 core and policy file hashes were unchanged after both native acceptance suites.
+
+## Contribution and build checkpoint
+
+The tested tree is published separately in draft PR #41 against `dev`, on
+`nataphon-ktsystems:companion/native-app`. It has no net module change against the
+branch base; existing UserHub PR #40 and the independent LKM proposal are unchanged.
+The development history remains preserved on `companion/native-preview`; the
+contribution starts with a clean companion-only commit.
+
+A repeat version-8 build with the retained local signing key produced the same
+APK SHA-256 as the installed/tested artifact:
+`21aa830677a37a016b69389064364b779324f2d4584004736bc5fd121927a4d9`.
+The ignored build manifest records the inputs/toolchain. No cross-toolchain
+reproducibility claim is made.
+
+The first upstream Actions run
+[48010901069](https://github.com/ahmed-alnassif/ReSuSFS/actions/runs/48010901069)
+reported `action_required` and ran no jobs. Local host/device results above do not
+establish a passing remote CI run. The draft remains incomplete pending the
+remaining acceptance gates, including real document picker/share flows, editor
+recreation/draft handling, launch/resume timing and broader accessibility checks.
