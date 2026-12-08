@@ -324,11 +324,6 @@ stage_early() {
 	apply_toggles early
 }
 
-apply_policy_text() {
-	[ -f "$MODDIR/policy_text.sh" ] || return 0
-	sh "$MODDIR/policy_text.sh" apply
-}
-
 stage_late() {
 	echo "[+] stage: late (boot-completed)"
 	apply_sus_paths
@@ -336,7 +331,6 @@ stage_late() {
 	apply_sus_maps
 	apply_kstat_update
 	apply_toggles late
-	apply_policy_text || echo "[!] Saved policy text views are not fully active" >&2
 	sync_cron_scripts
 	status_report
 }
@@ -393,7 +387,6 @@ case "$1" in
 	--apply-sus-maps) apply_sus_maps "$2"; exit ;;
 	--apply-kstat-add) apply_kstat_add "$2"; exit ;;
 	--apply-kstat-update) apply_kstat_update "$2"; exit ;;
-	--apply-policy-text) apply_policy_text; exit ;;
 	--apply-open-redirect) apply_open_redirect "$2"; exit ;;
 	--apply-uname) apply_uname "$2"; exit ;;
 	--apply-cmdline-bootconfig) apply_cmdline_bootconfig "$2"; exit ;;

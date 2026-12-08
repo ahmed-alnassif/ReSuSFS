@@ -1,4 +1,8 @@
 #!/system/bin/sh
+#title=Policy text views
+#author=nataphon-ktsystems
+#desc=Create filtered public policy text copies using owned app-scoped SUSFS redirects
+#tags=susfs,compatibility,policy
 # SPDX-License-Identifier: GPL-3.0-only
 # Explicit app-scoped text views. Does not load or modify SELinux policy.
 set -eu
@@ -12,7 +16,7 @@ SOURCE_ROOT=${POLICY_SOURCE_ROOT:-}
 LABEL_LS=${POLICY_LABEL_LS:-/system/bin/ls}
 CHCON=${POLICY_CHCON:-/system/bin/chcon}
 LOCK=${POLICY_LOCK:-/dev/.resusfs_policy_text.lock}
-cmd=${1:-status}
+cmd=${1:-apply}
 fail() { echo "$*" >&2; exit 1; }
 valid() {
  case "$1" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
@@ -124,6 +128,6 @@ case "$cmd" in
   apply ;;
  enable) [ "$#" = 1 ] || fail 'No arguments expected'; validate_rules; printf '1\n' > "$MODE.new"; mv "$MODE.new" "$MODE"; apply ;;
  disable) [ "$#" = 1 ] || fail 'No arguments expected'; remove_owned; printf '0\n' > "$MODE.new"; mv "$MODE.new" "$MODE" ;;
- apply) [ "$#" = 1 ] || fail 'No arguments expected'; apply ;;
+ apply) [ "$#" -le 1 ] || fail 'No arguments expected'; apply; status ;;
  *) fail 'usage: policy_text.sh status|add <source> <replacement>|remove <source>|enable|disable|apply' ;;
 esac

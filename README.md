@@ -45,14 +45,6 @@ Root hiding made simple, powerful when you need it. A [KernelSU](https://kernels
 >
 > ReSuSFS will gradually move beyond SuSFS management. SuSFS will become optional, while development will focus more on UserHub, giving users greater freedom and control to create, manage, and automate their own scripts and configurations.
 
-## Contributor preview: native companion and policy-text views
-
-An opt-in policy-text backend and native companion proposal are documented in
-[companion/README.md](companion/README.md). ReSuSFS owns the rules and boot application;
-the SUSFS provider continues to own kernel hooks and its SELinux context list. The
-native preview reuses this project's icon and Material You palette, uses a contributor
-application ID, and does not replace the existing WebUI or claim official approval.
-
 ## Requirements
 
 - [KernelSU](https://kernelsu.org)
@@ -146,6 +138,8 @@ Strong hiding is applied out of the box with no configuration needed. Power user
 - **Multi-language support**
 
 ## UserHub
+
+An optional [policy-text views example](docs/userhub-policy-text-views.md) uses UserHub and existing SUSFS redirects without adding core module controls.
 
 A tab for managing your own shell scripts without a terminal:
 

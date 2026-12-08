@@ -1,10 +1,10 @@
-name: Protection backend tests
+name: UserHub policy example tests
 on:
   pull_request:
-    paths: ['module/**', 'tools/**', 'companion/**', '.github/workflows/protection-tests.yml']
+    paths: ['examples/userhub/**', 'tools/test_policy_text.py', '.github/workflows/protection-tests.yml']
   push:
     branches: [dev]
-    paths: ['module/**', 'tools/**', 'companion/**', '.github/workflows/protection-tests.yml']
+    paths: ['examples/userhub/**', 'tools/test_policy_text.py', '.github/workflows/protection-tests.yml']
 permissions:
   contents: read
 jobs:
@@ -16,6 +16,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends busybox-static
       - name: Validate configuration, ownership, and provider delegation
         run: |
-          python3 tools/test_companion_api.py
           python3 tools/test_policy_text.py
           TEST_SHELL='busybox sh' python3 tools/test_policy_text.py

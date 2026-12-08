@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / 'module/policy_text.sh'
+SCRIPT = ROOT / 'examples/userhub/policy-text-views.sh'
 FILES = ('/vendor/etc/selinux/vendor_sepolicy.cil',
          '/system_ext/etc/selinux/system_ext_sepolicy.cil',
          '/vendor/etc/selinux/vendor_file_contexts')
@@ -47,6 +47,14 @@ class PolicyTests(unittest.TestCase):
 
     def add_rule(self):
         self.assertEqual(self.run_script('add', 'lineage', 'stockos').returncode, 0)
+
+    def test_userhub_no_argument_run_applies_and_reports(self):
+        self.add_rule()
+        self.assertEqual(self.run_script('enable').returncode, 0)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('enabled=1', result.stdout)
+        self.assertIn('rules_match=1', result.stdout)
 
     def test_status_does_not_create_configuration(self):
         result = self.run_script('status')
