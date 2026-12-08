@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.nataphon_ktsystems.resusfs.companion" android:versionCode="8" android:versionName="0.8.0-dev">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.nataphon_ktsystems.resusfs.companion" android:versionCode="9" android:versionName="0.9.0-dev">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <application android:label="ReSuSFS" android:icon="@drawable/resusfs_icon" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:localeConfig="@xml/locales_config">
     <activity android:name=".MainActivity" android:exported="true">

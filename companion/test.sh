@@ -14,6 +14,8 @@ javac --release 8 -d "$BASE/.build/host-tests" \
  "$BASE/src/io/github/nataphon_ktsystems/resusfs/companion/UserScript.java" \
  "$BASE/src/io/github/nataphon_ktsystems/resusfs/companion/ScriptText.java" \
  "$BASE/tests/io/github/nataphon_ktsystems/resusfs/companion/UserHubModelTest.java" \
+ "$BASE/src/io/github/nataphon_ktsystems/resusfs/companion/EditorSession.java" \
+ "$BASE/tests/io/github/nataphon_ktsystems/resusfs/companion/EditorSessionTest.java" \
  "$BASE/src/io/github/nataphon_ktsystems/resusfs/companion/TextFiles.java" \
  "$BASE/tests/io/github/nataphon_ktsystems/resusfs/companion/TextFilesTest.java"
 java -cp "$BASE/.build/host-tests" io.github.nataphon_ktsystems.resusfs.companion.RootSessionTest
@@ -28,3 +30,5 @@ python3 "$BASE/tests/test_locking.py"
 python3 "$BASE/tests/test_locales.py"
 java -cp "$BASE/.build/host-tests" io.github.nataphon_ktsystems.resusfs.companion.UserHubModelTest
 java -cp "$BASE/.build/host-tests" io.github.nataphon_ktsystems.resusfs.companion.TextFilesTest
+
+java -cp "$BASE/.build/host-tests" io.github.nataphon_ktsystems.resusfs.companion.EditorSessionTest

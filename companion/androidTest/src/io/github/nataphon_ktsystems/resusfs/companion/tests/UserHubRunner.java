@@ -14,9 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Real native controls, synthetic data, and a scheduler stub that never starts cron. */
-public final class UserHubRunner extends Instrumentation {
+public final class UserHubRunner extends NativeTestInstrumentation {
     private Activity target;
-    private File fixture,data;
+    private File fixture,data,helperWrapper;
+    private int retiredRootStarts;
     private Field backend;
     private String originalBackend,step="launch";
     private SharedPreferences preferences;
@@ -33,7 +34,7 @@ public final class UserHubRunner extends Instrumentation {
             preferences=getTargetContext().getSharedPreferences("native-client",Context.MODE_PRIVATE);hadSort=preferences.contains("scriptSort");oldSort=preferences.getInt("scriptSort",0);
             backend=target.getClass().getDeclaredField("BACKEND");backend.setAccessible(true);originalBackend=(String)backend.get(null);
             fixture=new File(getTargetContext().getFilesDir(),"archive-ui-test-userhub-"+UUID.randomUUID());check(fixture.mkdir(),"fixture folder");
-            data=new File(fixture,"config");File scripts=new File(data,"scripts"),wrapper=new File(fixture,"backend");check(data.mkdir()&&scripts.mkdir()&&wrapper.mkdir(),"fixture subfolders");
+            data=new File(fixture,"config");File scripts=new File(data,"scripts"),wrapper=new File(fixture,"backend");helperWrapper=wrapper;check(data.mkdir()&&scripts.mkdir()&&wrapper.mkdir(),"fixture subfolders");
             write(new File(scripts,"alpha.sh"),"#!/system/bin/sh\n#title=Alpha tool\n#author=Native acceptance\n#tags=tools\nprintf 'alpha-phase-one\\n'\nsleep 4\nprintf 'alpha-phase-two\\n'\nexit 7\n");
             write(new File(scripts,"beta.sh"),"#!/system/bin/sh\n#title=Beta slow\n#tags=slow\nprintf 'beta-start\\n'\nsleep 30\nprintf 'beta-finished\\n'\n");
             write(new File(data,"scripts_postfs.txt"),"legacy-other.sh\n");write(new File(data,"scripts_bootcompleted.txt"),"!legacy-other.sh\n");
@@ -49,7 +50,7 @@ public final class UserHubRunner extends Instrumentation {
             step="create/edit";actions("Create script");waitText("Create UserHub script");setDialogInput("created.sh");clickDialog("Create");settle();waitText("script:created.sh · saved file");setDialogInput("#!/system/bin/sh\n#title=Created native\n#tags=new\nprintf 'created\\n'\n");clickDialog("Save");settle();waitText("Saved. Runtime settings have not been applied.");clickDialog("OK");settle();check(cardPresent("Created native"),"created script returned to list");
             step="saved boot switches";toggle("Alpha tool","At post-fs-data");check(read("scripts_postfs.txt").contains("legacy-other.sh\n")&&read("scripts_postfs.txt").contains("alpha.sh\n"),"postfs enable preserves unrelated entry");toggle("Alpha tool","At post-fs-data");check(read("scripts_postfs.txt").contains("!alpha.sh\n"),"postfs disable saved");
             toggle("Alpha tool","At boot completion");check(read("scripts_bootcompleted.txt").contains("alpha.sh\n"),"bootcompleted enable");toggle("Alpha tool","At boot completion");check(read("scripts_bootcompleted.txt").contains("!alpha.sh\n"),"bootcompleted disable");
-            step="tag editor";options("Alpha tool","Edit tags");settle();waitText("Edit tags · alpha.sh");setDialogInput("tools,verified");clickDialog("Save");settle();check(read("scripts/alpha.sh").contains("verified"),"native tag editor saved header");check(read("scripts/alpha.sh").contains("alpha-phase-two"),"tag edit preserves executable body");
+            step="tag editor";options("Alpha tool","Edit tags");settle();waitText("Edit tags · alpha.sh");setDialogInput("tools,verified");recreateTagEditor();waitText("Edit tags · alpha.sh");assertTagDraft("tools,verified");clickDialog("Save");settle();check(read("scripts/alpha.sh").contains("verified"),"native tag editor saved header");check(read("scripts/alpha.sh").contains("alpha-phase-two"),"tag edit preserves executable body");
             step="schedules";schedule("Every N minutes","5","*/5 * * * * alpha.sh");schedule("Every N hours","2","0 */2 * * * alpha.sh");schedule("Daily at HH:MM","03:07","7 3 * * * alpha.sh");schedule("Off",null,"");check(read("sync-called").split("\n").length==4,"four requests reached isolated scheduler, no actual cron started");
             step="script and combined logs";options("Alpha tool","Scheduler log");settle();waitText("alpha-log-only");check(!windowContains("beta-log-only"),"script log excludes other script");clickDialog("Close");actions("Scheduler log");settle();waitText("beta-log-only");clickDialog("Close");actions("Clear combined scheduler log");clickDialog("Apply");settle();waitText("Combined scheduler log cleared");clickDialog("OK");inspect("[ ! -s "+quote(new File(data,"cron.log").getAbsolutePath())+" ]");check(!inspect("find "+quote(data.getAbsolutePath())+" -maxdepth 1 -name '.companion-before-log.*' -print").trim().isEmpty(),"log recovery retained");
             actions("Scheduler log");settle();waitText("No scheduler log entries");clickDialog("Close");
@@ -57,7 +58,7 @@ public final class UserHubRunner extends Instrumentation {
             step="scoped cancellation";runScript("Beta slow","beta.sh");waitText("beta-start");clickDialog("Cancel task");waitText("State: cancelled");check(!windowContains("beta-finished"),"cancelled task did not finish payload");clickDialog("Close");
             step="history reconnect";actions("Recent tasks");settle();selectRowPrefix("alpha.sh · task.");waitText("State: done · exit: 7");clickDialog("Close");
             step="delete with recovery";options("Created native","Delete");settle();waitText("Delete created.sh?");clickDialog("Apply");settle();check(!cardPresent("Created native"),"deleted script removed from rows");inspect("[ ! -e "+quote(new File(data,"scripts/created.sh").getAbsolutePath())+" ]");check(!inspect("find "+quote(data.getAbsolutePath())+" -maxdepth 1 -name '.companion-deleted-script.*' -print").trim().isEmpty(),"deleted source recovery retained");
-            Field session=target.getClass().getDeclaredField("rootSession");session.setAccessible(true);Object root=session.get(target);Method starts=root.getClass().getDeclaredMethod("starts");starts.setAccessible(true);check((Integer)starts.invoke(root)==1,"all native flows reuse one root interpreter");
+            Field session=target.getClass().getDeclaredField("rootSession");session.setAccessible(true);Object root=session.get(target);Method starts=root.getClass().getDeclaredMethod("starts");starts.setAccessible(true);check((Integer)starts.invoke(root)==1&&retiredRootStarts==1,"one interpreter per Activity, reused across its operations");
         }catch(Throwable failure){failed=failure;}
         finally{
             try{
@@ -70,8 +71,14 @@ public final class UserHubRunner extends Instrumentation {
                 if(preferences!=null){SharedPreferences.Editor edit=preferences.edit();if(hadSort)edit.putInt("scriptSort",oldSort);else edit.remove("scriptSort");check(edit.commit(),"sort preference restored");}
             }catch(Throwable cleanup){if(failed==null)failed=cleanup;else failed.addSuppressed(cleanup);}
         }
-        result.putString("stream",failed==null?"Native UserHub acceptance passed: list/search/tag filter/sort, create/source save/delete/recovery, tag editing, both saved boot switches, minute/hour/daily/off schedules with isolated sync, script/combined logs and recovery, live output with exit 7, scoped cancellation, task-history reconnect, one root interpreter. Synthetic app-private data only; no live boot choices, real cron or kernel settings changed.\n":"At "+step+": "+failed.toString()+"\n");finish(failed==null?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
+        result.putString("stream",failed==null?"Native UserHub acceptance passed: list/search/tag filter/sort, create/source save/delete/recovery, tag editing/recreation/draft retention, both saved boot switches, minute/hour/daily/off schedules with isolated sync, script/combined logs and recovery, live output with exit 7, scoped cancellation, task-history reconnect, one root interpreter per Activity. Synthetic app-private data only; no live boot choices, real cron or kernel settings changed.\n":"At "+step+": "+failed.toString()+"\n");finish(failed==null?Activity.RESULT_OK:Activity.RESULT_CANCELED,result);
     }
+    private void recreateTagEditor()throws Exception{
+        Field field=target.getClass().getDeclaredField("rootSession");field.setAccessible(true);Object session=field.get(target);Method starts=session.getClass().getDeclaredMethod("starts");starts.setAccessible(true);retiredRootStarts+=(Integer)starts.invoke(session);
+        ActivityMonitor monitor=addMonitor(target.getClass().getName(),null,false);
+        try{runOnMainSync(()->target.recreate());Activity replacement=waitForMonitorWithTimeout(monitor,15000);check(replacement!=null,"tag editor Activity recreation");target=replacement;settle();runOnMainSync(()->{try{backend.set(null,helperWrapper.getAbsolutePath()+"/");}catch(Exception failure){throw new RuntimeException(failure);}});}finally{removeMonitor(monitor);}
+    }
+    private void assertTagDraft(String expected){runOnMainSync(()->{try{Field input=target.getClass().getDeclaredField("editorInput");input.setAccessible(true);EditText editor=(EditText)input.get(target);check(editor!=null&&editor.getText().toString().equals(expected)&&editor.isSingleLine(),"tag draft and single-line presentation retained");}catch(Exception failure){throw new RuntimeException(failure);}});}
     private void schedule(String kind,String value,String expected)throws Exception{options("Alpha tool","Change schedule");selectRow(kind);if(value!=null){waitText("Schedule value");setDialogInput(value);clickDialog("Save");}settle();waitText("ISOLATED_SCHEDULER_SYNC");clickDialog("OK");settle();String saved=read("scripts_cron.txt");check(expected.isEmpty()?!saved.contains("alpha.sh"):saved.contains(expected),"saved expression "+kind);}
     private void runScript(String title,String name)throws Exception{rowButton(title,"Run");waitText("Run "+name+" as root?");clickDialog("Apply");settle();}
     private void toggle(String title,String caption)throws Exception{runOnMainSync(()->{LinearLayout card=card(title);check(card!=null,"script card");Switch control=findSwitch(card,caption);check(control!=null,"stage switch");control.performClick();});clickDialog("Apply");settle();}

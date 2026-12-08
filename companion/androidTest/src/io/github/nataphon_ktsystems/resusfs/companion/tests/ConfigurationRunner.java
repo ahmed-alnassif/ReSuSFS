@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Native configuration controls with a strict no-op backend for every apply. */
-public final class ConfigurationRunner extends Instrumentation {
+public final class ConfigurationRunner extends NativeTestInstrumentation {
     private Activity target;
     private File fixture,data;
     private Field backend;

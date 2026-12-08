@@ -110,3 +110,33 @@ are supplied by a typed Intent monitor. These tests do not validate the platform
 picker, real cron execution or live kernel effects. Each runner restores helper
 routing/preferences it changes and removes its fixtures; remove the separate test
 APK after validation. See the acceptance checklist for the exact device evidence.
+
+## Editor lifecycle and connection measurements
+
+Source and tag dialogs share an in-memory EditorSession. Configuration recreation
+retains the text, selection, original file revision and pending save result. A
+queued write keeps its original helper directory, completes once, and reports its
+result to the replacement screen. The old screen detaches its observer. System
+Back and Cancel request confirmation before discarding changes; both stay blocked
+while save completion is awaiting delivery. Large editor text is excluded from
+Bundle state.
+
+This retention covers configuration changes, not process death. There is no
+on-disk draft journal yet. If Android restores an editor screen without its model,
+the app warns that unsaved edits may be lost and an interrupted save may have
+completed; it never resubmits that save automatically. Other dialog/form lifecycle
+cases remain in the acceptance checklist.
+
+EditorSessionTest covers completion across detached observers, stale/duplicate
+completion rejection, one-time outcome consumption, and retained source/tag
+conflict baselines. EditorRunner and UserHubRunner additionally exercise actual
+Activity recreation. TimingRunner observes rendered cached/current-status frames
+and a real Home/resume cycle, asserts one reused root interpreter, injects private
+read failures/malformed replies, and checks snapshot/cache preservation and
+successful recovery. Its Activity-level measurements exclude process startup and
+root approval, include test overhead, and are not a WebUI speed comparison.
+
+Interactive test runners require a normally unlocked, interactive phone and keep
+only their test Activity windows awake. They fail early on a locked/sleeping phone;
+they do not dismiss secure keyguard or alter authentication/global timeouts. Do
+not interpret a SystemUI-covered window as evidence that the target editor failed.

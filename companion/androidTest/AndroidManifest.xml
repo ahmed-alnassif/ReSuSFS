@@ -7,4 +7,5 @@
  <instrumentation android:name=".LanguageRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Reversible per-app language validation"/>
  <instrumentation android:name=".UserHubRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated native UserHub validation"/>
  <instrumentation android:name=".ConfigurationRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated native configuration validation"/>
+ <instrumentation android:name=".TimingRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Read-only native rendering timings"/>
 </manifest>

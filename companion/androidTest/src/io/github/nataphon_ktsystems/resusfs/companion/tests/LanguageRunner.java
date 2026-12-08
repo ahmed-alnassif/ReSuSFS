@@ -10,7 +10,7 @@ import android.widget.*;
 import java.lang.reflect.*;
 
 /** Exercises real per-app language selection and recreation, restoring the old choice. */
-public final class LanguageRunner extends Instrumentation {
+public final class LanguageRunner extends NativeTestInstrumentation {
     private Activity target;
     private String step="launch";
     @Override public void onCreate(Bundle arguments){start();}

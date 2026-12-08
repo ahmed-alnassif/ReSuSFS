@@ -16,7 +16,7 @@ import java.util.*;
 import java.util.zip.GZIPInputStream;
 
 /** Test APK only. Root archive API is redirected to isolated app-private fixtures. */
-public final class ArchiveRunner extends Instrumentation {
+public final class ArchiveRunner extends NativeTestInstrumentation {
     private Activity target;
     private File fixture;
     private Field backend;

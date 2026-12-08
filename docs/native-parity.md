@@ -26,10 +26,10 @@ relevant flow. A successful APK build does not establish device behavior.
 | More | Usage, hiding and FAQ documentation | Native links to the same upstream documents implemented; browser-flow/device validation pending |
 | More | Telegram, issues, diagnostic logs, support, credits and about | Native More menu, project links, credits/about, bounded client event log and diagnostic sharing implemented; installed in 0.4.0-dev; normal light/dark page captures completed; link/share subflows pending |
 | More | Export and validated restore with rollback | Native picker handlers, full file-list review, export, reviewed-plan commit, pre-restore backup and guarded rollback implemented in source. 23 archive tests pass; isolated Android backend restore/rollback verified. Version 5 installed; native document-result handlers, preview/file list/restore/rollback passed against isolated Android data. Platform document-picker interaction remains unverified |
-| Navigation | Four native pages, back behavior, unsaved edit handling | Home/SuSFS/UserHub/More navigation implemented; native source editor guards unsaved edits; device/back behavior verification pending |
+| Navigation | Four native pages, back behavior, unsaved edit handling | Home/SuSFS/UserHub/More navigation implemented. Native source/tag drafts, source selection, pending-save outcome and original conflict baseline survive actual Activity recreation; system Back confirmation passed. Process-death drafts and other dialog/form recreation remain incomplete |
 | Presentation | ReSuSFS icon, system light/dark colors, accessibility, RTL/insets | Dynamic Material You colors and branding verified in 20 app-only captures on zeus: four pages in light/dark English, light French, dark Arabic and light English at 1.5× text. Native navigation touch-size assertions pass. TalkBack, extreme font sizes, editor RTL and broader inset cases remain unverified |
-| Connection | Automatic entry/resume refresh and reusable async root shell | Implemented; host reuse/timeout tests pass and automatic on-entry root status caching verified on zeus; resume/error-flow timing remains pending |
-| Connection | Cached first render, stale/saved/active distinctions and actionable failures | Asynchronous durable status cache, timestamped observations and validated snapshot replacement implemented; saved/active policy distinction present; device timing and error-flow validation pending |
+| Connection | Automatic entry/resume refresh and reusable async root shell | Implemented; host reuse/timeout tests pass and automatic on-entry root status caching verified on zeus; cached/current frames, actual warm-resume refresh, one root interpreter and read-error/malformed-response preservation/recovery passed TimingRunner; initial root approval itself is not exercised |
+| Connection | Cached first render, stale/saved/active distinctions and actionable failures | Asynchronous durable status cache, timestamped observations and validated snapshot replacement implemented; saved/active policy distinction present; rendered cache/current observations and failure/cache-preservation checks passed on zeus; measurements exclude process startup and root-prompt time |
 | Data coverage | Edit/import existing configuration and UserHub source beyond the prototype IPC ceiling | Staged-file transport supports 8 MiB UTF-8 files; host boundaries and native large-file save/import/conflict/queue tests pass. Binary/non-UTF-8 source is not editable; revision-only deletion remains available |
 | Architecture | Policy text filtering belongs to UserHub | Core implementation/hook removed from this branch. Bundled adapter routes to optional UserHub script; no module/ delta against base |
 
@@ -320,5 +320,72 @@ The first upstream Actions run
 [48010901069](https://github.com/ahmed-alnassif/ReSuSFS/actions/runs/48010901069)
 reported `action_required` and ran no jobs. Local host/device results above do not
 establish a passing remote CI run. The draft remains incomplete pending the
-remaining acceptance gates, including real document picker/share flows, editor
-recreation/draft handling, launch/resume timing and broader accessibility checks.
+remaining acceptance gates, including real document picker/share flows, process-death drafts and other form lifecycle cases, actual picker/share flows,
+and broader accessibility checks. Editor configuration recreation and
+Activity-level cached/current/resume timing are now covered below.
+
+## Editor lifecycle implementation and acceptance (version 9)
+
+Source and tag editors share the retained EditorSession model. The model keeps
+text, selection, the original conflict baseline and a pending result through
+configuration recreation; large text is never placed in a Bundle. Save work
+captures its helper directory before queueing and completes the model even if the
+submitting Activity is destroyed. The new screen consumes the outcome once.
+Old observers detach without detaching the new screen. A replacement screen never
+submits the old write again. System Back and Cancel stay blocked until save
+completion is delivered and request confirmation before discarding unsaved text.
+
+The native editor test passed large UTF-8/CRLF text and selection retention,
+recreation during a save queued behind other I/O, exactly one write invocation,
+success delivered to the replacement screen, external-edit conflict after
+recreation, system Back confirmation, exact file mode/bytes and the main-thread
+root-I/O guard. UserHubRunner passed tag-draft/single-line retention through actual
+recreation along with its existing fixture-only management/task flows. Each
+Activity reused one interpreter; a new Activity owns a new interpreter. Normal
+warm resume reuses the same Activity/session.
+
+After a successful module refresh, the active UserHub or SuSFS page reloads its
+saved data automatically. A retained tag filter is not reset just because the
+new Activity has not loaded its script list yet.
+
+No durable process-death draft journal is implemented. Missing retained editor
+state causes an explicit interrupted-editor warning and no automatic retry.
+Other forms/dialogs and generic in-flight mutation outcomes across recreation
+still need review; the source/tag editor result mechanism does not establish
+those behaviors. Real picker/share and broader accessibility gates remain open.
+
+## Version-9 render observations and final device gate
+
+A representative version-9 suite observed these actual drawn frames with the
+existing root grant (milliseconds):
+
+| Observation | Time |
+| --- | ---: |
+| Activity creation to first/cached-data frame | 63 |
+| Activity creation to current-status frame | 480 |
+| Warm resume to previous-data frame | 11 |
+| Warm resume to refreshed-status frame | 363 |
+
+The same suite passed backend read-failure and malformed-reply injection without
+replacing the valid snapshot, timestamp or persistent cache; normal refresh
+recovered. Entry and actual Home/resume used one interpreter. These are
+Activity-level observations including test overhead, excluding process startup
+and root-approval latency; they do not establish a WebUI speed advantage.
+
+The installed final APK contains a small additional Back guard that blocks close
+until the completed save result has reached the UI. It is byte-identical across
+two builds in the retained local toolchain, SHA-256:
+`a862f205b53bdd76c710450229729b07ac61bc9c49b2e6349774f4348557981a`.
+All ten protected file hashes remained unchanged and synthetic fixtures were
+removed. Its focused interactive rerun remains pending: diagnostics established
+that Android was Dozing, screen off because of timeout, secure keyguard showing,
+and SystemUI NotificationShade covering the app. The missing-window results do
+not establish an editor regression or a passing final rerun.
+
+The separate test instrumentation now requires an interactive, normally unlocked
+phone before starting UI validation and sets KEEP_SCREEN_ON on test Activity
+windows. It does not change authentication or global timeout/power settings.
+Editor recreation waits inspect the actual operation state rather than relying
+on a potentially not-yet-created view. These test changes compile; their final
+on-device execution is pending normal user unlock. The draft remains open and
+full parity is not claimed.

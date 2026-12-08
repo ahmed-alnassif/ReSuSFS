@@ -48,11 +48,19 @@ public final class MainActivity extends Activity {
     final ArrayList<String> replacements = new ArrayList<>();
     boolean busy=true;
     int pendingWork;
+    EditorSession activeEditor;
+    EditText editorInput;
+    ScrollView editorScroll;
+    AlertDialog editorDialog;
+    Runnable editorObserver;
+    boolean editorInterrupted;
 
     @Override public void onCreate(Bundle state) {
         boolean dark=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
         setTheme(getResources().getIdentifier(dark?"AppThemeDark":"AppTheme","style",getPackageName()));
         super.onCreate(state);if(state!=null){importTarget=state.getString("importTarget","");tab=state.getString("tab","Home");moreSection=state.getString("moreSection","main");scriptQuery=state.getString("scriptQuery","");scriptTag=state.getString("scriptTag","");}
+        Object retained=getLastNonConfigurationInstance();if(retained instanceof EditorSession)activeEditor=(EditorSession)retained;
+        editorInterrupted=state!=null&&state.getBoolean("editorOpen",false)&&activeEditor==null;
         if(dark){INK=0xffe6e0e9;MUTED=0xffcac4d0;GREEN=0xffd0bcff;BACK=0xff141218;SURFACE=0xff211f26;PRIMARY_CONTAINER=0xff4f378b;ON_PRIMARY_CONTAINER=0xffeaddff;OUTLINE=0xff938f99;}
         if(android.os.Build.VERSION.SDK_INT>=31){
             GREEN=dynamic(dark?android.R.color.system_accent1_200:android.R.color.system_accent1_600);
@@ -85,12 +93,21 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{if(isDestroyed())return;preferences=saved;scriptSort=sort>=0&&sort<=4?sort:0;
                 if(android.os.Build.VERSION.SDK_INT<33&&!language.equals(legacyLanguage)){legacyLanguage=language;recreate();return;}
                 try{if(!cached.isEmpty()){acceptStatus(new StatusSnapshot(cached));lastRefresh=checked;connection="Cached status · refreshing";}}catch(IllegalArgumentException ignored){}
-                initializing=false;busy=pendingWork>0;render();if(importTarget.isEmpty())refresh();});
+                initializing=false;busy=pendingWork>0;render();if(activeEditor!=null)showEditor(activeEditor);
+                if(editorInterrupted){editorInterrupted=false;message(label("The earlier editor could not be restored. Unsaved edits may be lost. Reopen the saved file and inspect it: an interrupted save may have completed. No save was retried."));}
+                if(importTarget.isEmpty())refresh();});
         });
     }
-    @Override protected void onSaveInstanceState(Bundle state){state.putString("importTarget",importTarget);state.putString("tab",tab);state.putString("moreSection",moreSection);state.putString("scriptQuery",scriptQuery);state.putString("scriptTag",scriptTag);super.onSaveInstanceState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("editorOpen",activeEditor!=null);state.putString("importTarget",importTarget);state.putString("tab",tab);state.putString("moreSection",moreSection);state.putString("scriptQuery",scriptQuery);state.putString("scriptTag",scriptTag);super.onSaveInstanceState(state);}
     @Override protected void onResume(){super.onResume();if(!initializing && importTarget.isEmpty() && !busy && (lastRefresh==0 || System.currentTimeMillis()-lastRefresh>5000))refresh();}
-    @Override protected void onDestroy(){searchTimer.removeCallbacksAndMessages(null);worker.execute(()->rootSession.close());worker.shutdown();super.onDestroy();}
+    @Override public Object onRetainNonConfigurationInstance(){
+        if(activeEditor!=null){checkpointEditor();activeEditor.detach(editorObserver);}return activeEditor;
+    }
+    void checkpointEditor(){if(activeEditor!=null&&editorInput!=null){activeEditor.text=editorInput.getText().toString();activeEditor.selectionStart=Math.max(0,editorInput.getSelectionStart());activeEditor.selectionEnd=Math.max(0,editorInput.getSelectionEnd());activeEditor.scrollX=editorInput.getScrollX();activeEditor.scrollY=editorInput.getScrollY();activeEditor.outerScroll=editorScroll==null?0:editorScroll.getScrollY();}}
+    @Override protected void onDestroy(){
+        if(activeEditor!=null)activeEditor.detach(editorObserver);
+        if(editorDialog!=null){editorDialog.setOnDismissListener(null);editorDialog.dismiss();}
+        searchTimer.removeCallbacksAndMessages(null);worker.execute(()->rootSession.close());worker.shutdown();super.onDestroy();}
     int dynamic(int resource){return getResources().getColor(resource,getTheme());}
     static int blend(int a,int b,float fraction){return Color.rgb(Math.round(Color.red(a)*(1-fraction)+Color.red(b)*fraction),Math.round(Color.green(a)*(1-fraction)+Color.green(b)*fraction),Math.round(Color.blue(a)*(1-fraction)+Color.blue(b)*fraction));}
     android.graphics.drawable.Drawable rounded(int color,int radius){GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;}
@@ -232,43 +249,72 @@ public final class MainActivity extends Activity {
     void cleanupTransfer(File transfer){try{SafeTar.deleteTree(transfer.toPath());}catch(IOException failure){runOnUiThread(()->{if(!isDestroyed()){clientEvents.addLast("Private transfer cleanup failed; staged data retained");while(clientEvents.size()>100)clientEvents.removeFirst();}});}}
     void readManaged(String key,TextDone done){backgroundWork(()->readManagedSync(key),(value,error)->{if(error!=null)message(label("Cannot open saved file: ")+error.getMessage());else done.accept(value);});}
     void saveManaged(String key,String revision,String text,Done done){saveManagedTransform(key,revision,()->text,done);}
+    String writeManagedSync(String helperDirectory,String key,String revision,Callable<String> text)throws Exception{
+        File transfer=newTransfer();
+        try{
+            try(OutputStream output=new FileOutputStream(new File(transfer,"file.txt"))){TextFiles.write(output,text.call());}
+            return rootOutput(helperShell(helperDirectory,"client-api.sh","write-transfer",key,revision,transfer.getName()));
+        }finally{cleanupTransfer(transfer);}
+    }
     void saveManagedTransform(String key,String revision,Callable<String> text,Done done){
-        archiveWork(()->{
-            File transfer=newTransfer();
-            try{
-                try(OutputStream output=new FileOutputStream(new File(transfer,"file.txt"))){TextFiles.write(output,text.call());}
-                return rootOutput(shell("client-api.sh","write-transfer",key,revision,transfer.getName()));
-            }finally{cleanupTransfer(transfer);}
-        },done);
+        final String helpers=BACKEND;archiveWork(()->writeManagedSync(helpers,key,revision,text),done);
     }
     void openConfiguration(String key){openConfiguration(key,null);}
     void openConfiguration(String key,String imported){
-        readManaged(key,state->{
-            String original=state.text;
-            EditText editor=new EditText(this);editor.setText(imported==null?original:imported);editor.setTypeface(Typeface.MONOSPACE);editor.setTextDirection(View.TEXT_DIRECTION_LTR);editor.setGravity(Gravity.TOP);editor.setMinLines(10);editor.setMaxLines(20);editor.setHorizontallyScrolling(true);
-            ScrollView scroll=new ScrollView(this);scroll.addView(editor);
-            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(key+" · saved file").setView(scroll).setNegativeButton(label("Cancel"),null).setPositiveButton(label("Save"),null).create();
-            dialog.setOnShowListener(d->{
-                dialog.getButton(-2).setOnClickListener(v->{if(editor.getText().toString().equals(original))dialog.dismiss();else confirm(label("Discard unsaved edits?"),label("The saved file will remain unchanged."),()->dialog.dismiss());});
-                dialog.getButton(-1).setOnClickListener(v->{
-                    String edited=editor.getText().toString();if(edited.length()>TextFiles.MAX_BYTES){editor.setError("Maximum 8 MiB UTF-8");return;}
-                    dialog.getButton(-1).setEnabled(false);dialog.getButton(-2).setEnabled(false);editor.setEnabled(false);
-                    saveManaged(key,state.revision,edited,answer->{
-                        dialog.getButton(-1).setEnabled(true);dialog.getButton(-2).setEnabled(true);editor.setEnabled(true);
-                        if(answer.code==0){dialog.dismiss();message(label("Saved. Runtime settings have not been applied."));if(key.startsWith("script:"))reloadScripts();else {toggleRevision="";entryCounts.clear();render();}}
-                        else message(label("Save failed. Keep your edits and reload if another tool changed the file.\n")+answer.out);
-                    });
+        if(activeEditor!=null){message(label("Finish or discard the current editor first."));return;}
+        readManaged(key,state->{activeEditor=new EditorSession(key,state.revision,state.text,imported==null?state.text:imported);showEditor(activeEditor);});
+    }
+    void closeEditor(EditorSession session){
+        if(session.isSaving()||editorInput==null||!editorInput.isEnabled())return;
+        Runnable discard=()->{if(editorDialog!=null)editorDialog.dismiss();};
+        if(editorInput.getText().toString().equals(session.initial))discard.run();
+        else confirm(label("Discard unsaved edits?"),label("The saved file will remain unchanged."),discard);
+    }
+    void showEditor(EditorSession session){
+        EditText editor=new EditText(this);editorInput=editor;editor.setText(session.text);editor.setTypeface(Typeface.MONOSPACE);editor.setTextDirection(View.TEXT_DIRECTION_LTR);editor.setGravity(Gravity.TOP);editor.setMinLines(10);editor.setMaxLines(20);editor.setHorizontallyScrolling(true);
+        if(session.tags){editor.setSingleLine();editor.setTypeface(Typeface.DEFAULT);editor.setHint(label("tools, compatibility"));editor.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);}
+        editor.setSaveEnabled(false); // The retained model avoids putting multi-megabyte text in a Bundle.
+        ScrollView scroll=new ScrollView(this);editorScroll=scroll;scroll.addView(editor);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(session.tags?label("Edit tags · ")+session.key.substring("script:".length()):session.key+" · saved file").setView(scroll).setNegativeButton(label("Cancel"),null).setPositiveButton(label("Save"),null).create();editorDialog=dialog;
+        editorObserver=()->runOnUiThread(()->{if(!isDestroyed()&&activeEditor==session&&dialog.isShowing())updateEditor(session,dialog,editor);});session.observe(editorObserver);
+        dialog.setOnShowListener(d->{
+            editor.setSelection(Math.min(session.selectionStart,editor.length()),Math.min(session.selectionEnd,editor.length()));
+            editor.post(()->{scroll.scrollTo(0,session.outerScroll);editor.scrollTo(session.scrollX,session.scrollY);});
+            dialog.getButton(-2).setOnClickListener(v->closeEditor(session));
+            dialog.getButton(-1).setOnClickListener(v->{
+                if(session.isSaving())return;
+                String edited=editor.getText().toString();if(edited.length()>TextFiles.MAX_BYTES){editor.setError("Maximum 8 MiB UTF-8");return;}
+                checkpointEditor();long attempt=session.beginSave(edited);updateEditor(session,dialog,editor);
+                final String helpers=BACKEND;beginWork(true);final long started=System.nanoTime();
+                worker.execute(()->{
+                    int code=0;String output;
+                    try{output=writeManagedSync(helpers,session.key,session.revision,()->session.tags?ScriptText.withTags(session.original,edited):edited);}catch(Exception failure){code=1;output=failure.getMessage()==null?failure.toString():failure.getMessage();}
+                    final int exit=code;final long elapsed=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                    // Complete the model even when its submitting Activity has been destroyed.
+                    session.complete(attempt,exit,output);
+                    runOnUiThread(()->{if(isDestroyed())return;finishWork(false);connection=exit==0?"Connected":"Operation failed · inspect the result";clientEvents.addLast("Editor save exit="+exit+" · "+elapsed+" ms");while(clientEvents.size()>100)clientEvents.removeFirst();render();});
                 });
             });
-            dialog.setCanceledOnTouchOutside(false);
-            dialog.setOnKeyListener((d,keycode,event)->{if(!editor.isEnabled()&&keycode==android.view.KeyEvent.KEYCODE_BACK)return true;if(keycode==android.view.KeyEvent.KEYCODE_BACK&&event.getAction()==android.view.KeyEvent.ACTION_UP){if(editor.getText().toString().equals(original))dialog.dismiss();else confirm(label("Discard unsaved edits?"),label("The saved file will remain unchanged."),()->dialog.dismiss());return true;}return keycode==android.view.KeyEvent.KEYCODE_BACK;});dialog.show();
+            updateEditor(session,dialog,editor);
         });
+        dialog.setCancelable(false);dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnKeyListener((d,keycode,event)->{if(keycode!=android.view.KeyEvent.KEYCODE_BACK)return false;if(event.getAction()==android.view.KeyEvent.ACTION_UP)closeEditor(session);return true;});
+        dialog.setOnDismissListener(d->{session.detach(editorObserver);if(activeEditor==session){activeEditor=null;editorInput=null;editorScroll=null;editorDialog=null;editorObserver=null;}});
+        dialog.show();
+        if(android.os.Build.VERSION.SDK_INT>=33&&dialog.isShowing())dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->closeEditor(session));
+    }
+    void updateEditor(EditorSession session,AlertDialog dialog,EditText editor){
+        boolean pending=session.isSaving();dialog.getButton(-1).setEnabled(!pending);dialog.getButton(-2).setEnabled(!pending);editor.setEnabled(!pending);
+        EditorSession.Outcome outcome=session.takeOutcome();if(outcome==null)return;
+        if(outcome.code==0){dialog.dismiss();if(!session.tags)message(label("Saved. Runtime settings have not been applied."));if(session.key.startsWith("script:"))reloadScripts();else {toggleRevision="";entryCounts.clear();render();}}
+        else message(label("Save failed. Keep your edits and reload if another tool changed the file.\n")+outcome.output);
     }
     final ArrayList<UserScript> scripts=new ArrayList<>();
     String scriptQuery="",scriptTag="";
     final android.os.Handler searchTimer=new android.os.Handler(android.os.Looper.getMainLooper());
     int scriptSort=0;
-    void reloadScripts(){execute(shell("userhub-api.sh","list"),r->{if(r.code!=0){message(label("Cannot load scripts: ")+r.out);return;}ArrayList<UserScript> fresh=new ArrayList<>();try{for(String line:r.out.split("\n")){if(line.trim().isEmpty())continue;String[] fields=line.split("\t",-1);if(fields.length!=9&&fields.length!=10)throw new IllegalArgumentException();fresh.add(new UserScript(fields));}}catch(IllegalArgumentException e){message(label("Invalid script list response"));return;}scripts.clear();scripts.addAll(fresh);render();});}
+    boolean scriptsLoaded;
+    void reloadScripts(){execute(shell("userhub-api.sh","list"),r->{if(r.code!=0){message(label("Cannot load scripts: ")+r.out);return;}ArrayList<UserScript> fresh=new ArrayList<>();try{for(String line:r.out.split("\n")){if(line.trim().isEmpty())continue;String[] fields=line.split("\t",-1);if(fields.length!=9&&fields.length!=10)throw new IllegalArgumentException();fresh.add(new UserScript(fields));}}catch(IllegalArgumentException e){message(label("Invalid script list response"));return;}scripts.clear();scripts.addAll(fresh);scriptsLoaded=true;render();});}
     void userhub(){
         final LinearLayout rows=column();
         LinearLayout tools=card(label("UserHub"),label("Run, edit and schedule your scripts."));
@@ -282,7 +328,7 @@ public final class MainActivity extends Activity {
         search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence text,int start,int count,int after){}public void onTextChanged(CharSequence text,int start,int before,int count){scriptQuery=text.toString();searchTimer.removeCallbacksAndMessages(null);searchTimer.postDelayed(()->{if(!isDestroyed()&&rows.isAttachedToWindow())renderScriptRows(rows);},120);}public void afterTextChanged(android.text.Editable text){}});
         search.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);return true;}return false;});
         Button sort=button(searchRow,label("Sort"),()->new AlertDialog.Builder(this).setTitle(label("Sort scripts")).setSingleChoiceItems(new String[]{label("Name A–Z"),label("Name Z–A"),label("Enabled first"),label("Newest first"),label("Oldest first")},scriptSort,(d,w)->{scriptSort=w;if(preferences!=null)preferences.edit().putInt("scriptSort",w).apply();d.dismiss();render();}).show());sort.setLayoutParams(new LinearLayout.LayoutParams(dp(88),-2));
-        TreeSet<String> tags=new TreeSet<>();for(UserScript item:scripts)tags.addAll(item.tagList());if(!tags.contains(scriptTag))scriptTag="";
+        TreeSet<String> tags=new TreeSet<>();for(UserScript item:scripts)tags.addAll(item.tagList());if(scriptsLoaded&&!tags.contains(scriptTag))scriptTag="";
         if(!tags.isEmpty()){
             HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);LinearLayout chips=new LinearLayout(this);scroll.addView(chips);
             tagChip(chips,label("All tags"),scriptTag.isEmpty(),()->{scriptTag="";render();});
@@ -313,13 +359,8 @@ public final class MainActivity extends Activity {
         if(visible.isEmpty())cardInto(rows,scripts.isEmpty()?"No scripts loaded":"No matching scripts",scripts.isEmpty()?"Refresh to read existing UserHub scripts.":"Change the search or choose All tags.");
     }
     void editScriptTags(UserScript item){
-        readManaged("script:"+item.name,state->{
-            EditText input=new EditText(this);input.setSingleLine();input.setHint(label("tools, compatibility"));input.setText(state.tags);
-            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(label("Edit tags · ")+item.name).setView(input).setNegativeButton(label("Cancel"),null).setPositiveButton(label("Save"),null).create();
-            dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{String csv=input.getText().toString();dialog.getButton(-1).setEnabled(false);dialog.getButton(-2).setEnabled(false);input.setEnabled(false);
-                saveManagedTransform("script:"+item.name,state.revision,()->ScriptText.withTags(state.text,csv),answer->{dialog.getButton(-1).setEnabled(true);dialog.getButton(-2).setEnabled(true);input.setEnabled(true);if(answer.code==0){dialog.dismiss();reloadScripts();}else input.setError("Tag save failed: "+answer.out);});
-            }));dialog.show();
-        });
+        if(activeEditor!=null){message(label("Finish or discard the current editor first."));return;}
+        readManaged("script:"+item.name,state->{activeEditor=new EditorSession("script:"+item.name,state.revision,state.text,state.tags,true);showEditor(activeEditor);});
     }
     void showSchedulerLog(String name){execute(shell("userhub-api.sh","logs",name),r->{TextView log=text(r.out.trim().isEmpty()?label("No scheduler log entries"):r.out,12,INK);log.setTypeface(Typeface.MONOSPACE);log.setTextIsSelectable(true);ScrollView scroll=new ScrollView(this);scroll.addView(log);new AlertDialog.Builder(this).setTitle(name+" · scheduler log (last 64 KiB)").setView(scroll).setPositiveButton(label("Close"),null).show();});}
     void recentTasks(){execute(shell("task-api.sh","list"),r->{if(r.code!=0){message(r.out);return;}ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();for(String line:r.out.split("\n")){String[] fields=line.split("\t",-1);if(fields.length!=2)continue;ids.add(fields[0]);labels.add(UserScript.decode(fields[1]).trim()+" · "+fields[0]);}if(ids.isEmpty()){message(label("No companion tasks recorded"));return;}new AlertDialog.Builder(this).setTitle(label("Recent tasks")).setItems(labels.toArray(new String[0]),(d,w)->showTask(ids.get(w))).setNegativeButton(label("Close"),null).show();});}
@@ -528,10 +569,11 @@ public final class MainActivity extends Activity {
     void confirm(String title,String detail,Runnable task){new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setNegativeButton(label("Cancel"),null).setPositiveButton(label("Apply"),(d,w)->task.run()).show();}
     void command(String name,String...args){execute(shell(name,args),r->{if(r.code!=0){refresh();message(label("Operation did not finish. Saved settings may differ from runtime:\n")+r.out);return;}refresh();});}
     static String quote(String s){return "'"+s.replace("'","'\\''")+"'";}
-    static String shell(String name,String...args){
+    static String shell(String name,String...args){return helperShell(BACKEND,name,args);}
+    static String helperShell(String directory,String name,String...args){
         if(!Arrays.asList(HELPERS).contains(name))throw new IllegalArgumentException("Unsupported operation");
-        if(BACKEND.isEmpty())return "printf 'Client helpers are unavailable\\n' >&2; exit 69";
-        String command="/system/bin/sh "+quote(BACKEND+name);for(String a:args)command+=" "+quote(a);return command;
+        if(directory.isEmpty())return "printf 'Client helpers are unavailable\\n' >&2; exit 69";
+        String command="/system/bin/sh "+quote(directory+name);for(String a:args)command+=" "+quote(a);return command;
     }
     void refresh(){
         // Read the saved list directly: the current module's 'list' command seeds defaults.
@@ -542,7 +584,7 @@ public final class MainActivity extends Activity {
             try{
                 StatusSnapshot snapshot=new StatusSnapshot(r.out);acceptStatus(snapshot);lastRefresh=System.currentTimeMillis();statusFresh=true;
                 if(preferences!=null)preferences.edit().putString("status",r.out).putLong("checked",lastRefresh).apply();
-                render();
+                render();if(tab.equals("UserHub"))reloadScripts();else if(tab.equals("SuSFS"))loadConfigurationSummary();
             }catch(IllegalArgumentException e){connection="Invalid status reply · previous observation retained";render();message(e.getMessage());}
         });
     }

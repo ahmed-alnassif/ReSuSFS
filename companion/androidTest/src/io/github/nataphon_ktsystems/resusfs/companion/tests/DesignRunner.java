@@ -11,7 +11,7 @@ import android.widget.TextView;
 import java.io.*;
 
 /** Test APK only: draws the target's views; never captures other applications. */
-public final class DesignRunner extends Instrumentation {
+public final class DesignRunner extends NativeTestInstrumentation {
     private String mode,locale;
     private float fontScale;
     @Override public void onCreate(Bundle args){mode=args==null?"light":args.getString("mode","light");locale=args==null?"en":args.getString("locale","en");fontScale=Float.parseFloat(args==null?"1.0":args.getString("fontScale","1.0"));start();}
