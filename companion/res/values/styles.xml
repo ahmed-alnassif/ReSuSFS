@@ -1,0 +1,40 @@
+<resources>
+  <style name="BaseAppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:fontFamily">sans</item>
+    <item name="android:colorAccent">#6750A4</item>
+    <item name="android:colorBackground">#FEF7FF</item>
+    <item name="android:textColorPrimary">#1D1B20</item>
+    <item name="android:textColorSecondary">#49454F</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:statusBarColor">#FEF7FF</item>
+    <item name="android:navigationBarColor">#FEF7FF</item>
+    <item name="android:alertDialogTheme">@style/ClientDialogLight</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+  <style name="BaseAppThemeDark" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:fontFamily">sans</item>
+    <item name="android:colorAccent">#D0BCFF</item>
+    <item name="android:colorBackground">#141218</item>
+    <item name="android:textColorPrimary">#E6E0E9</item>
+    <item name="android:textColorSecondary">#CAC4D0</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="android:statusBarColor">#141218</item>
+    <item name="android:navigationBarColor">#141218</item>
+    <item name="android:alertDialogTheme">@style/ClientDialogDark</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+  <style name="AppTheme" parent="BaseAppThemeLight"/>
+  <style name="AppThemeDark" parent="BaseAppThemeDark"/>
+  <style name="ClientDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#6750A4</item>
+    <item name="android:colorBackground">#F3EDF7</item>
+    <item name="android:windowBackground">@drawable/dialog_surface</item>
+  </style>
+  <style name="ClientDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#D0BCFF</item>
+    <item name="android:colorBackground">#211F26</item>
+    <item name="android:windowBackground">@drawable/dialog_surface</item>
+  </style>
+</resources>
