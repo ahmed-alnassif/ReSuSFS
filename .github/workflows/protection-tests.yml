@@ -1,0 +1,20 @@
+name: UserHub policy example tests
+on:
+  pull_request:
+    paths: ['examples/userhub/**', 'tools/test_policy_text.py', '.github/workflows/protection-tests.yml']
+  push:
+    branches: [dev]
+    paths: ['examples/userhub/**', 'tools/test_policy_text.py', '.github/workflows/protection-tests.yml']
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends busybox-static
+      - name: Validate configuration, ownership, and provider delegation
+        run: |
+          python3 tools/test_policy_text.py
+          TEST_SHELL='busybox sh' python3 tools/test_policy_text.py

@@ -139,6 +139,8 @@ Strong hiding is applied out of the box with no configuration needed. Power user
 
 ## UserHub
 
+An optional [policy-text views example](docs/userhub-policy-text-views.md) uses UserHub and existing SUSFS redirects without adding core module controls.
+
 A tab for managing your own shell scripts without a terminal:
 
 - Create a new script from a blank template, or import an existing `.sh` file from storage
