@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.nataphon_ktsystems.resusfs.companion.tests">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+ <application android:label="ReSuSFS UI validation"/>
+ <instrumentation android:name=".DesignRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Read-only native design validation"/>
+ <instrumentation android:name=".ArchiveRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated archive UI validation"/>
+ <instrumentation android:name=".EditorRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated editor UI validation"/>
+ <instrumentation android:name=".LanguageRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Reversible per-app language validation"/>
+ <instrumentation android:name=".UserHubRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated native UserHub validation"/>
+ <instrumentation android:name=".ConfigurationRunner" android:targetPackage="io.github.nataphon_ktsystems.resusfs.companion" android:label="Isolated native configuration validation"/>
+</manifest>
